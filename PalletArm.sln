@@ -1,0 +1,51 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PalletArm.Core", "src\PalletArm.Core\PalletArm.Core.csproj", "{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PalletArm.Mpsdk", "src\PalletArm.Mpsdk\PalletArm.Mpsdk.csproj", "{11A2C4E0-0002-4B6A-9A1A-2E5F6A7B8C02}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PalletArm.Vision", "src\PalletArm.Vision\PalletArm.Vision.csproj", "{11A2C4E0-0003-4B6A-9A1A-2E5F6A7B8C03}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PalletArm.Conveyor", "src\PalletArm.Conveyor\PalletArm.Conveyor.csproj", "{11A2C4E0-0004-4B6A-9A1A-2E5F6A7B8C04}"
+EndProject
+Project("{60dc8134-eba5-43b8-bcc9-bb4bc16c2548}") = "PalletArm.App", "src\PalletArm.App\PalletArm.App.csproj", "{11A2C4E0-0005-4B6A-9A1A-2E5F6A7B8C05}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PalletArm.Tests", "tests\PalletArm.Tests\PalletArm.Tests.csproj", "{11A2C4E0-0006-4B6A-9A1A-2E5F6A7B8C06}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}.Debug|x64.ActiveCfg = Debug|x64
+		{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}.Debug|x64.Build.0 = Debug|x64
+		{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}.Release|x64.ActiveCfg = Release|x64
+		{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}.Release|x64.Build.0 = Release|x64
+		{11A2C4E0-0002-4B6A-9A1A-2E5F6A7B8C02}.Debug|x64.ActiveCfg = Debug|x64
+		{11A2C4E0-0002-4B6A-9A1A-2E5F6A7B8C02}.Debug|x64.Build.0 = Debug|x64
+		{11A2C4E0-0002-4B6A-9A1A-2E5F6A7B8C02}.Release|x64.ActiveCfg = Release|x64
+		{11A2C4E0-0002-4B6A-9A1A-2E5F6A7B8C02}.Release|x64.Build.0 = Release|x64
+		{11A2C4E0-0003-4B6A-9A1A-2E5F6A7B8C03}.Debug|x64.ActiveCfg = Debug|x64
+		{11A2C4E0-0003-4B6A-9A1A-2E5F6A7B8C03}.Debug|x64.Build.0 = Debug|x64
+		{11A2C4E0-0003-4B6A-9A1A-2E5F6A7B8C03}.Release|x64.ActiveCfg = Release|x64
+		{11A2C4E0-0003-4B6A-9A1A-2E5F6A7B8C03}.Release|x64.Build.0 = Release|x64
+		{11A2C4E0-0004-4B6A-9A1A-2E5F6A7B8C04}.Debug|x64.ActiveCfg = Debug|x64
+		{11A2C4E0-0004-4B6A-9A1A-2E5F6A7B8C04}.Debug|x64.Build.0 = Debug|x64
+		{11A2C4E0-0004-4B6A-9A1A-2E5F6A7B8C04}.Release|x64.ActiveCfg = Release|x64
+		{11A2C4E0-0004-4B6A-9A1A-2E5F6A7B8C04}.Release|x64.Build.0 = Release|x64
+		{11A2C4E0-0005-4B6A-9A1A-2E5F6A7B8C05}.Debug|x64.ActiveCfg = Debug|x64
+		{11A2C4E0-0005-4B6A-9A1A-2E5F6A7B8C05}.Debug|x64.Build.0 = Debug|x64
+		{11A2C4E0-0005-4B6A-9A1A-2E5F6A7B8C05}.Release|x64.ActiveCfg = Release|x64
+		{11A2C4E0-0005-4B6A-9A1A-2E5F6A7B8C05}.Release|x64.Build.0 = Release|x64
+		{11A2C4E0-0006-4B6A-9A1A-2E5F6A7B8C06}.Debug|x64.ActiveCfg = Debug|x64
+		{11A2C4E0-0006-4B6A-9A1A-2E5F6A7B8C06}.Debug|x64.Build.0 = Debug|x64
+		{11A2C4E0-0006-4B6A-9A1A-2E5F6A7B8C06}.Release|x64.ActiveCfg = Release|x64
+		{11A2C4E0-0006-4B6A-9A1A-2E5F6A7B8C06}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>PalletArm.Core</RootNamespace>
+    <AssemblyName>PalletArm.Core</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <!-- 分层铁律：本层禁止引用 MPSDK.NET 与 WPF -->
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Abstractions\IRobotController.cs" />
+    <Compile Include="Abstractions\IIoService.cs" />
+    <Compile Include="Abstractions\IVisionSource.cs" />
+    <Compile Include="Abstractions\IPalletPlanner.cs" />
+    <Compile Include="Abstractions\SoftLimits.cs" />
+    <Compile Include="Config\RobotConfig.cs" />
+    <Compile Include="Config\PalletConfig.cs" />
+    <Compile Include="Config\SafetyZone.cs" />
+    <Compile Include="Config\IoConfig.cs" />
+    <Compile Include="Config\ConfigStore.cs" />
+    <Compile Include="Geometry\Pose.cs" />
+    <Compile Include="Geometry\PalletGrid.cs" />
+    <Compile Include="Logging\ILog.cs" />
+    <Compile Include="Models\PalletScript.cs" />
+    <Compile Include="Models\BoxSpec.cs" />
+    <Compile Include="Sequencing\MotionStep.cs" />
+    <Compile Include="Sequencing\PickPlaceSequencer.cs" />
+    <Compile Include="Sequencing\PalletTaskRunner.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

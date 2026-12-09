@@ -1,0 +1,195 @@
+<Window x:Class="PalletArm.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PalletArm — 码垛机械臂上位机" Height="820" Width="1280"
+        WindowStartupLocation="CenterScreen"
+        FontSize="13">
+    <Grid Margin="6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="200"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============ 三栏主区 ============ -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="360"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ======== 左：连接 + 状态 ======== -->
+            <StackPanel Grid.Column="0">
+                <GroupBox Header="连接" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="70"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="55"/>
+                                <ColumnDefinition Width="70"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="IP" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TbIp" Grid.Column="1" Text="192.168.2.64" Margin="2"/>
+                            <TextBlock Text="端口" Grid.Column="2" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TbPort" Grid.Column="3" Text="9000" Margin="2"/>
+                        </Grid>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="70"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="密码" VerticalAlignment="Center"/>
+                            <PasswordBox x:Name="PbPassword" Grid.Column="1" Margin="2"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnConnect" Content="连接" Style="{StaticResource OpButton}" Width="120" Click="BtnConnect_Click"/>
+                            <Button x:Name="BtnDisconnect" Content="断开" Style="{StaticResource OpButton}" Width="120" Click="BtnDisconnect_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TbConnState" Text="未连接" Foreground="Gray" Margin="2,4"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="状态" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <Ellipse x:Name="LedServo" Style="{StaticResource StatusLight}"/><TextBlock Text="伺服" VerticalAlignment="Center" Width="70"/>
+                            <Ellipse x:Name="LedMoving" Style="{StaticResource StatusLight}"/><TextBlock Text="运动中" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <Ellipse x:Name="LedEstop" Style="{StaticResource StatusLight}"/><TextBlock Text="急停" VerticalAlignment="Center" Width="70"/>
+                            <Ellipse x:Name="LedAlarm" Style="{StaticResource StatusLight}"/><TextBlock Text="报警" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TbPose" FontFamily="Consolas" Margin="2,8,0,0" TextWrapping="Wrap"
+                                   Text="X=----  Y=----  Z=----&#x0a;R=----  P=----  W=----"/>
+                        <TextBlock x:Name="TbJoints" FontFamily="Consolas" Margin="2,2,0,0" TextWrapping="Wrap" Text="J: ----"/>
+                        <TextBlock x:Name="TbAlarmText" Foreground="DarkRed" Margin="2,6,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="速度" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <Slider x:Name="SldSpeed" Minimum="1" Maximum="100" Value="50"
+                                TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="SldSpeed_ValueChanged"/>
+                        <TextBlock x:Name="TbSpeed" Text="全局速度: 50%"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+
+            <!-- ======== 中：码垛任务 ======== -->
+            <StackPanel Grid.Column="1">
+                <GroupBox Header="码垛任务（剧本）" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnLoadScript" Content="载入剧本..." Style="{StaticResource OpButton}" Width="140" Click="BtnLoadScript_Click"/>
+                            <TextBlock x:Name="TbScriptFile" VerticalAlignment="Center" Margin="8,0" Text="(未载入)"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,6">
+                            <Button x:Name="BtnStart" Content="开始" Style="{StaticResource OpButton}" Width="90" Click="BtnStart_Click"/>
+                            <Button x:Name="BtnPause" Content="暂停" Style="{StaticResource OpButton}" Width="90" Click="BtnPause_Click"/>
+                            <Button x:Name="BtnResume" Content="继续" Style="{StaticResource OpButton}" Width="90" Click="BtnResume_Click"/>
+                            <Button x:Name="BtnStopTask" Content="停止任务" Style="{StaticResource OpButton}" Width="90" Click="BtnStopTask_Click"/>
+                        </StackPanel>
+                        <ProgressBar x:Name="PrgTask" Height="22" Margin="0,6"/>
+                        <TextBlock x:Name="TbTaskInfo" Margin="2,4" TextWrapping="Wrap"
+                                   Text="状态: 空闲   进度: 0/0"/>
+                        <TextBlock x:Name="TbCycle" Margin="2,0" TextWrapping="Wrap"
+                                   Text="节拍: 上件 -- ms   平均 -- ms   最大 -- ms   预计剩余 -- ms"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="当前件（GOPT 剧本 → 位姿）" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <TextBlock x:Name="TbCurrentItem" Margin="2" TextWrapping="Wrap" Text="--"/>
+                        <TextBlock x:Name="TbPlacePose" Margin="2" FontFamily="Consolas" TextWrapping="Wrap" Text="落点位姿: --"/>
+                        <TextBlock x:Name="TbCurrentStep" Margin="2" Text="步骤: --"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+
+            <!-- ======== 右：手动操作 ======== -->
+            <StackPanel Grid.Column="2">
+                <GroupBox Header="伺服 / 报警" Style="{StaticResource Panel}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnServoOn" Content="上电" Style="{StaticResource OpButton}" Width="80" Click="BtnServoOn_Click"/>
+                        <Button x:Name="BtnServoOff" Content="下电" Style="{StaticResource OpButton}" Width="80" Click="BtnServoOff_Click"/>
+                        <Button x:Name="BtnResetAlarm" Content="消警" Style="{StaticResource OpButton}" Width="80" Click="BtnResetAlarm_Click"/>
+                        <Button x:Name="BtnHome" Content="回原点" Style="{StaticResource OpButton}" Width="80" Click="BtnHome_Click"/>
+                        <Button x:Name="BtnSyncSoftLimit" Content="同步软限位" Style="{StaticResource OpButton}" Width="90" Click="BtnSyncSoftLimit_Click"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="手动运动（基坐标 mm/deg）" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <!-- 每格一个横向 StackPanel，防止 UniformGrid 按单个元素分格导致标签/输入框错位 -->
+                        <UniformGrid Columns="3" Rows="2" Margin="0,2">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="X" VerticalAlignment="Center" Width="22" TextAlignment="Center"/>
+                                <TextBox x:Name="TbPx" Text="400" Width="52" Margin="2" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Y" VerticalAlignment="Center" Width="22" TextAlignment="Center"/>
+                                <TextBox x:Name="TbPy" Text="300" Width="52" Margin="2" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Z" VerticalAlignment="Center" Width="22" TextAlignment="Center"/>
+                                <TextBox x:Name="TbPz" Text="200" Width="52" Margin="2" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Roll" VerticalAlignment="Center" Width="22" TextAlignment="Center"/>
+                                <TextBox x:Name="TbPr" Text="180" Width="52" Margin="2" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Pitch" VerticalAlignment="Center" Width="22" TextAlignment="Center"/>
+                                <TextBox x:Name="TbPp" Text="0" Width="52" Margin="2" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Yaw" VerticalAlignment="Center" Width="22" TextAlignment="Center"/>
+                                <TextBox x:Name="TbPw" Text="0" Width="52" Margin="2" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </UniformGrid>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnMovl" Content="MOVL(直线)" Style="{StaticResource OpButton}" Width="100" Margin="2" Click="BtnMovl_Click"/>
+                            <Button x:Name="BtnMovj" Content="MOVJ(关节)" Style="{StaticResource OpButton}" Width="100" Margin="2" Click="BtnMovj_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="关节运动（deg）" Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <UniformGrid Columns="6" Margin="0,2">
+                            <TextBox x:Name="TbJ1" Text="0" Margin="2"/><TextBox x:Name="TbJ2" Text="0" Margin="2"/>
+                            <TextBox x:Name="TbJ3" Text="90" Margin="2"/><TextBox x:Name="TbJ4" Text="0" Margin="2"/>
+                            <TextBox x:Name="TbJ5" Text="90" Margin="2"/><TextBox x:Name="TbJ6" Text="0" Margin="2"/>
+                        </UniformGrid>
+                        <Button x:Name="BtnMoveJoints" Content="关节运动" Style="{StaticResource OpButton}" Width="110" HorizontalAlignment="Left" Click="BtnMoveJoints_Click"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="磁吸" Style="{StaticResource Panel}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnMagnetOn" Content="磁吸 ON" Style="{StaticResource OpButton}" Width="110" Click="BtnMagnetOn_Click"/>
+                        <Button x:Name="BtnMagnetOff" Content="磁吸 OFF" Style="{StaticResource OpButton}" Width="110" Click="BtnMagnetOff_Click"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <Button x:Name="BtnEstop" Content="急  停" Height="70" FontSize="28" FontWeight="Bold"
+                        Background="#D32F2F" Foreground="White" Margin="4"
+                        Click="BtnEstop_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============ 底部日志区 ============ -->
+        <GroupBox Grid.Row="1" Header="日志（SDK 调用 / 任务 / 报警）" Style="{StaticResource Panel}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top">
+                    <CheckBox x:Name="ChkAutoScroll" Content="自动滚动" IsChecked="True" Margin="2"/>
+                    <Button x:Name="BtnExportLog" Content="打开日志目录" Style="{StaticResource OpButton}" Click="BtnExportLog_Click"/>
+                </StackPanel>
+                <TextBox x:Name="TbLog" IsReadOnly="True" FontFamily="Consolas"
+                         VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                         Background="#111" Foreground="#DDD"/>
+            </DockPanel>
+        </GroupBox>
+    </Grid>
+</Window>

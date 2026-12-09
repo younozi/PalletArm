@@ -1,0 +1,25 @@
+{
+  "_说明": "码垛工艺配置。所有速度/延时/安全高度都是配置项。basePose/pickPose 为 [X,Y,Z,Roll,Pitch,Yaw]（mm/deg，基坐标系）。toolOffsetZ=磁吸盘厚度（放料 Z = 垛顶格高 + 吸盘厚度）。approachBlendRadiusMm 按 SDK 注释 0-10。homeJoints 必须用现场示教确认的安全姿态（6 个关节角），默认占位值会让手臂竖直抬起，禁止直接用于真机。",
+  "basePose": [-141.0, -532.0, 280.0, 180.0, -1.7, -52.3],
+  "pickPose": [731.91, -215.42, 526.26, 177.97, 4.83, 87.39],
+  "approachUpMm": 150.0,
+  "placeSpeedMmS": 30.0,
+  "approachBlendRadiusMm": 5,
+  "toolOffsetZ": 20.0,
+  "toolId": 0,
+  "workPieceId": -1,
+  "magnetOnDelayMs": 8000,
+  "magnetOffDelayMs": 5000,
+  "magnetIoEnabled": false,
+  "usePathIoTrigger": false,
+  "pathTriggerPercent": 100.0,
+  "homeJoints": [-15.958, -42.025, 27.81, 175.577, 72.736, 77.767],
+  "taskSpeedPercent": 25,
+  "j1SoftLimitDeg": [-110.0, 10.0],
+  "safeZone": {
+    "_说明": "软件安全区（防撞框架/墙）：程序下发的所有目标点必须在盒内，超界直接拒绝执行（基坐标系，mm）。注意：只拦截目标点，关节插补路径中间过程不可控，不能替代示教器软限位设置。示教器侧已另配：J1关节软限位[-110°,+10°]、空间软极限与本区一致、自动模式启用干涉空间+环境碰撞检测（全本体防撞）。数值来源 2026-11-25：xMin/yMin/yMax/zMin 为现场限定值；xMax/zMax 仍为估算，待六面贴壁标定后修正。",
+    "xMin": -300.0, "xMax": 850.0,
+    "yMin": -650.0, "yMax": 180.0,
+    "zMin": 300.0, "zMax": 900.0
+  }
+}

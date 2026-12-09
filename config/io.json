@@ -1,0 +1,8 @@
+{
+  "_说明": "IO 信号名配置。名字必须与控制器 IO 组态完全一致——连接后点一次磁吸/IO 操作，日志会打印『IO组态[i]: 名称=...』全表，按表改名。pollIntervalMs 为 IO 握手轮询周期。",
+  "doMagnet": "jiaju_state",
+  "diBoxAtStop": "DI_BoxAtStop",
+  "doConvStart": "DO_ConvStart",
+  "doConvStop": "DO_ConvStop",
+  "pollIntervalMs": 50
+}

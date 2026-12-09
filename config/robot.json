@@ -1,0 +1,14 @@
+{
+  "_说明": "机器人连接配置。密码只放本文件，绝不写入代码与日志（日志自动脱敏为 ***）。userType 对应 SDK E_MP_USER_TYPE。",
+  "ip": "192.168.2.64",
+  "port": 9000,
+  "userType": "PROGRAMMER",
+  "password": "",
+  "factoryPassword": "",
+  "defaultSpeedPercent": 50,
+  "moveTimeoutMs": 30000,
+  "motionStartWindowMs": 2000,
+  "poseToleranceMm": 1.0,
+  "autoReconnectOnce": true,
+  "subscribePeriodMs": 1000
+}

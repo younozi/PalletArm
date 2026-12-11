@@ -1,0 +1,9 @@
+<Project>
+  <!-- 当本机未安装对应版本 .NET Framework Developer Pack 引用程序集时，回退使用本机 .NET 4.x x64 运行时及 WPF 目录 -->
+  <PropertyGroup Condition="'$(TargetFrameworkVersion)' != '' and !Exists('$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\$(TargetFrameworkVersion)\mscorlib.dll') and Exists('$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319\mscorlib.dll')">
+    <FrameworkPathOverride>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+    <_TargetFrameworkDirectories>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319;$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319\WPF</_TargetFrameworkDirectories>
+    <_FullFrameworkReferenceAssemblyPaths>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319;$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319\WPF</_FullFrameworkReferenceAssemblyPaths>
+    <ReferencePath>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319\WPF;$(ReferencePath)</ReferencePath>
+  </PropertyGroup>
+</Project>

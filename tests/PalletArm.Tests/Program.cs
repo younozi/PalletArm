@@ -27,6 +27,7 @@ namespace PalletArm.Tests
                 ("PickPlaceSequencer 八段编排", TestPickPlaceSequencer.RunAll),
                 ("Config 配置加载/校验/脱敏", TestConfig.RunAll),
                 ("FakeRobot 全流程剧本回放", TestScriptReplay.RunAll),
+                ("GOPT 算法接入（模式A批量 + 模式B在线）", TestGoptPlanner.RunAll),
             };
 
             foreach (var suite in suites)

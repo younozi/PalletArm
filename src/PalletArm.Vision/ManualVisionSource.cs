@@ -40,13 +40,14 @@ namespace PalletArm.Vision
                     throw new FileNotFoundException("手动视觉源 JSON 不存在: " + _jsonPath);
 
                 var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                var raw = serializer.Deserialize<Dictionary<string, object[]>>(File.ReadAllText(_jsonPath));
+                var raw = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(_jsonPath));
                 var result = new List<DetectedBox>();
-                if (raw != null && raw.TryGetValue("boxes", out var boxes))
+                if (raw != null && raw.TryGetValue("boxes", out var boxesObj) && boxesObj is System.Collections.IEnumerable boxes)
                 {
                     foreach (var o in boxes)
                     {
-                        var d = (Dictionary<string, object>)o;
+                        var d = o as Dictionary<string, object>;
+                        if (d == null) continue;
                         result.Add(new DetectedBox
                         {
                             Pose = new Pose(AsDouble(d, "x"), AsDouble(d, "y"), AsDouble(d, "z"),

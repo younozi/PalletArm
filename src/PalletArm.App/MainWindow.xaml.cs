@@ -1,21 +1,27 @@
 using System;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PalletArm.App.Services;
 using PalletArm.Core.Abstractions;
 using PalletArm.Core.Config;
+using PalletArm.Core.Geometry;
 using PalletArm.Core.Logging;
 using PalletArm.Core.Models;
+using PalletArm.Core.Planning;
 using PalletArm.Core.Sequencing;
 using PalletArm.Mpsdk;
+using PalletArm.Vision;
 
 namespace PalletArm.App
 {
     /// <summary>
-    /// 主窗口：三栏（连接/状态 · 码垛任务 · 手动操作）+ 底部日志。
+    /// 主窗口：三栏（连接/状态 · 码垛任务[模式A离线批量 + 模式B在线实时] · 手动操作）+ 底部日志。
     /// 线程纪律：SDK 回调/任务线程只写数据或 Dispatcher.BeginInvoke，绝不在非 UI 线程碰控件。
     /// </summary>
     public partial class MainWindow : Window
@@ -24,11 +30,16 @@ namespace PalletArm.App
         private RobotConfig _robotCfg;
         private PalletConfig _palletCfg;
         private IoConfig _ioCfg;
+        private PlannerConfig _plannerCfg;
 
         private MpsdkSession _session;
         private MpsdkRobotController _robot;
         private MpsdkIoService _io;
         private PalletTaskRunner _runner;
+
+        private GoptPalletPlanner _planner;
+        private OnlinePalletRunner _onlineRunner;
+        private CancellationTokenSource _onlineCts;
 
         private readonly DispatcherTimer _uiTimer;   // 10Hz 状态刷新（订阅周期 1000ms，比它快只为跟手）
         private PalletScript _script;
@@ -41,6 +52,9 @@ namespace PalletArm.App
             _log = new AppLog(Path.Combine(AppContext.BaseDirectory, "logs"));
             _log.Line += OnLogLine;
             _log.Info("PalletArm 启动，配置目录: " + ConfigLocator.FindConfigDirectory());
+
+            InitPlanner();
+            RebuildOnlineRunner();
 
             _uiTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -77,6 +91,72 @@ namespace PalletArm.App
                 MessageBox.Show("配置加载失败（已用默认值启动）:\n" + ex.Message, "PalletArm",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+
+            try
+            {
+                _plannerCfg = ConfigStore.Load<PlannerConfig>(ConfigLocator.ConfigFile("planner.json"));
+                TbBatchCL.Text = _plannerCfg.ContainerSize[0].ToString();
+                TbBatchCW.Text = _plannerCfg.ContainerSize[1].ToString();
+                TbBatchCH.Text = _plannerCfg.ContainerSize[2].ToString();
+                TbBatchCellMm.Text = _plannerCfg.CellMm.ToString("G");
+
+                TbOnlineCL.Text = _plannerCfg.ContainerSize[0].ToString();
+                TbOnlineCW.Text = _plannerCfg.ContainerSize[1].ToString();
+                TbOnlineCH.Text = _plannerCfg.ContainerSize[2].ToString();
+                TbOnlineCellMm.Text = _plannerCfg.CellMm.ToString("G");
+            }
+            catch (Exception ex)
+            {
+                _plannerCfg = null;
+                TbGoptStatus.Text = "GOPT 配置未加载: " + ex.Message;
+                TbGoptStatus.Foreground = Brushes.DarkOrange;
+            }
+
+            var sampleVision = ConfigLocator.ConfigFile("试跑_视觉队列_示例.json");
+            if (File.Exists(sampleVision)) TbVisionJsonPath.Text = sampleVision;
+        }
+
+        private void InitPlanner()
+        {
+            if (_plannerCfg == null)
+            {
+                _log.Warn("未找到有效的 config/planner.json，GOPT 算法功能暂不可用");
+                return;
+            }
+            try
+            {
+                _planner = new GoptPalletPlanner(_plannerCfg, _log, ConfigLocator.FindConfigDirectory());
+                TbGoptStatus.Text = "GOPT 已配置（待预热 / 首次规划自动启动）";
+                TbGoptStatus.Foreground = Brushes.DarkSlateGray;
+            }
+            catch (Exception ex)
+            {
+                _planner = null;
+                _log.Error("初始化 GOPT 规划器失败: " + ex.Message);
+                TbGoptStatus.Text = "GOPT 初始化失败: " + ex.Message;
+                TbGoptStatus.Foreground = Brushes.Red;
+            }
+        }
+
+        private void RebuildOnlineRunner()
+        {
+            if (_planner == null) { _onlineRunner = null; return; }
+            var oldItems = _onlineRunner?.Layout?.PlacedItems;
+            var oldContainer = _onlineRunner?.Layout?.Container ?? new PalletContainer
+            {
+                L = _plannerCfg.ContainerSize[0],
+                W = _plannerCfg.ContainerSize[1],
+                H = _plannerCfg.ContainerSize[2]
+            };
+            var oldCellMm = _onlineRunner?.Layout?.CellMm ?? _plannerCfg.CellMm;
+
+            _onlineRunner = new OnlinePalletRunner(_robot, _io, _planner, _palletCfg, _ioCfg, _log, oldContainer, oldCellMm);
+            if (oldItems != null && oldItems.Count > 0)
+                _onlineRunner.Layout.PlacedItems.AddRange(oldItems);
+
+            _onlineRunner.Progress += OnOnlineProgress;
+            _onlineRunner.BoxPlaced += OnOnlineBoxPlaced;
+            RefreshOnlineLayoutUi();
         }
 
         // ---------------- 日志 ----------------
@@ -85,8 +165,6 @@ namespace PalletArm.App
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                string color = level == LogLevel.Error ? "#FF8A80"
-                             : level == LogLevel.Warn ? "#FFD180" : "#DDD";
                 TbLog.AppendText(string.Format("{0:HH:mm:ss.fff} [{1}] {2}\n", time, level, msg));
                 if (ChkAutoScroll.IsChecked == true) TbLog.ScrollToEnd();
             }));
@@ -96,6 +174,35 @@ namespace PalletArm.App
         {
             var dir = _log.LogDirectory;
             if (Directory.Exists(dir)) System.Diagnostics.Process.Start("explorer.exe", dir);
+        }
+
+        // ---------------- GOPT 预热 ----------------
+
+        private async void BtnWarmupGopt_Click(object sender, RoutedEventArgs e)
+        {
+            if (_planner == null)
+            {
+                MessageBox.Show("GOPT 规划器未配置（请检查 config/planner.json）", "PalletArm",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            try
+            {
+                BtnWarmupGopt.IsEnabled = false;
+                TbGoptStatus.Text = "正在加载 GOPT 模型，请稍候...";
+                TbGoptStatus.Foreground = Brushes.DarkBlue;
+                await Task.Run(() => _planner.EnsureStarted());
+                TbGoptStatus.Text = "GOPT 模型已就绪（常驻推理进程运行中）";
+                TbGoptStatus.Foreground = Brushes.Green;
+            }
+            catch (Exception ex)
+            {
+                TbGoptStatus.Text = "GOPT 加载失败: " + ex.Message;
+                TbGoptStatus.Foreground = Brushes.Red;
+                _log.Error("GOPT 预热失败: " + ex.Message);
+                MessageBox.Show("GOPT 模型加载失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { BtnWarmupGopt.IsEnabled = true; }
         }
 
         // ---------------- 连接 ----------------
@@ -127,6 +234,7 @@ namespace PalletArm.App
 
                 _robot.StateChanged += OnRobotStateChanged;
                 CreateRunnerIfNeeded();
+                RebuildOnlineRunner();
 
                 TbConnState.Text = string.Format("已连接 {0}:{1}", _robotCfg.Ip, _robotCfg.Port);
                 TbConnState.Foreground = Brushes.Green;
@@ -156,7 +264,13 @@ namespace PalletArm.App
                 _log.Info("已断开");
             }
             catch (Exception ex) { _log.Warn("断开异常: " + ex.Message); }
-            finally { CleanupSession(); TbConnState.Text = "未连接"; TbConnState.Foreground = Brushes.Gray; }
+            finally
+            {
+                CleanupSession();
+                RebuildOnlineRunner();
+                TbConnState.Text = "未连接";
+                TbConnState.Foreground = Brushes.Gray;
+            }
         }
 
         private void CleanupSession()
@@ -206,7 +320,119 @@ namespace PalletArm.App
             // 状态来自 SDK 回调线程；面板刷新走 10Hz 定时器即可，这里不直接碰控件
         }
 
-        // ---------------- 码垛任务 ----------------
+        // ---------------- 模式 A：GOPT 批量规划 + 离线剧本任务 ----------------
+
+        private async void BtnGoptBatchPlan_Click(object sender, RoutedEventArgs e)
+        {
+            if (_planner == null)
+            {
+                MessageBox.Show("GOPT 规划器未配置（请检查 config/planner.json）", "PalletArm",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                var cl = (int)ParseD(TbBatchCL.Text);
+                var cw = (int)ParseD(TbBatchCW.Text);
+                var ch = (int)ParseD(TbBatchCH.Text);
+                var cellMm = ParseD(TbBatchCellMm.Text);
+                var unitItem = (CbBatchUnits.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "格";
+                var units = unitItem == "mm" ? "mm" : "grid";
+                var autoGen = ChkBatchAutoGen.IsChecked == true;
+
+                var req = new BatchPlanRequest
+                {
+                    Name = "gopt_batch_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"),
+                    Container = new PalletContainer { L = cl, W = cw, H = ch },
+                    CellMm = cellMm,
+                    Units = units
+                };
+
+                if (autoGen)
+                {
+                    req.GenerateMode = (CbBatchGenMode.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "random";
+                    req.GenerateCount = (int)ParseD(TbBatchGenCount.Text);
+                    req.Seed = (int)ParseD(TbBatchGenSeed.Text);
+                }
+                else
+                {
+                    req.Boxes = GoptPalletPlanner.ParseBoxListText(TbBatchBoxes.Text);
+                    if (req.Boxes.Count == 0)
+                        throw new InvalidOperationException("请至少输入一行箱子尺寸，或勾选「自动生成测试箱单」");
+                }
+
+                BtnGoptBatchPlan.IsEnabled = false;
+                TbBatchSummary.Text = "正在调用 GOPT 规划，请稍候...";
+
+                var res = await Task.Run(() => _planner.PlanBatch(req));
+
+                TbGoptStatus.Text = "GOPT 模型已就绪（常驻推理进程运行中）";
+                TbGoptStatus.Foreground = Brushes.Green;
+
+                if (res.PlacedCount == 0)
+                {
+                    TbBatchSummary.Text = string.Format("规划完成但无可放置件（请求 {0} 件全部被拒绝）", res.RequestedCount);
+                    TbBatchPreview.Text = "";
+                    return;
+                }
+
+                _script = res.Script;
+                if (_runner != null) _runner.LoadScript(_script);
+
+                TbScriptFile.Text = string.Format("{0}（{1} 件，cellMm={2}）", _script.Name, _script.Items.Count, _script.CellMm);
+                TbBatchSummary.Text = string.Format(
+                    "规划成功：放置 {0}/{1} 件（跳过 {2} 件）| 空间利用率 {3:P1} | 最高 {4} 格 | 耗时 {5:F1} ms",
+                    res.PlacedCount, res.RequestedCount, res.RejectedCount, res.VolumeRatio, res.MaxHeight, res.ElapsedMs);
+
+                var basePose = new Pose(_palletCfg.BasePose[0], _palletCfg.BasePose[1], _palletCfg.BasePose[2],
+                                        _palletCfg.BasePose[3], _palletCfg.BasePose[4], _palletCfg.BasePose[5]);
+                var sb = new StringBuilder();
+                foreach (var it in _script.Items)
+                {
+                    var pose = PalletGrid.ItemToPlacePose(it, basePose, _script.CellMm, _palletCfg.ToolOffsetZ);
+                    sb.AppendFormat("#{0,-2} 尺寸=({1},{2},{3}) 格位=({4},{5},{6}) rot={7} -> X={8:F1} Y={9:F1} Z={10:F1} Yaw={11:F1}\n",
+                        it.Index, it.L, it.W, it.H, it.X1, it.Y1, it.Z1, it.Rot, pose.X, pose.Y, pose.Z, pose.Yaw);
+                }
+                TbBatchPreview.Text = sb.ToString();
+
+                _log.Info(string.Format("【GOPT批量规划】生成剧本 {0}：{1}/{2} 件，利用率 {3:P1}，耗时 {4:F1}ms",
+                    _script.Name, res.PlacedCount, res.RequestedCount, res.VolumeRatio, res.ElapsedMs));
+            }
+            catch (Exception ex)
+            {
+                TbBatchSummary.Text = "规划失败: " + ex.Message;
+                _log.Error("GOPT 批量规划失败: " + ex.Message);
+                MessageBox.Show("GOPT 批量规划失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { BtnGoptBatchPlan.IsEnabled = true; }
+        }
+
+        private void BtnSaveScript_Click(object sender, RoutedEventArgs e)
+        {
+            if (_script == null)
+            {
+                MessageBox.Show("当前没有可保存的剧本（请先执行 GOPT 规划或载入剧本）", "PalletArm");
+                return;
+            }
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "剧本 JSON (*.json)|*.json",
+                InitialDirectory = ConfigLocator.FindConfigDirectory(),
+                FileName = (_script.Name ?? "gopt_plan") + ".json"
+            };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                GoptPalletPlanner.SaveScriptToJson(_script, dlg.FileName);
+                _log.Info("剧本已保存: " + dlg.FileName);
+                MessageBox.Show("剧本已保存至:\n" + dlg.FileName, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("保存剧本失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
 
         private void CreateRunnerIfNeeded()
         {
@@ -269,7 +495,7 @@ namespace PalletArm.App
         private void BtnStart_Click(object sender, RoutedEventArgs e)
         {
             if (_runner == null) { MessageBox.Show("请先连接控制器", "PalletArm"); return; }
-            if (_script == null) { MessageBox.Show("请先载入剧本", "PalletArm"); return; }
+            if (_script == null) { MessageBox.Show("请先载入或用 GOPT 生成剧本", "PalletArm"); return; }
             try { _runner.LoadScript(_script); _runner.Start(); }
             catch (Exception ex) { MessageBox.Show("启动失败:\n" + ex.Message, "PalletArm"); }
         }
@@ -281,6 +507,203 @@ namespace PalletArm.App
         {
             try { _runner?.Stop(); }
             catch (Exception ex) { _log.Error("停止任务失败: " + ex.Message); }
+        }
+
+        // ---------------- 模式 B：在线实时逐件码垛 ----------------
+
+        private BoxSpec ReadOnlineBoxSpecMm()
+        {
+            double l = ParseD(TbOnlineBoxL.Text);
+            double w = ParseD(TbOnlineBoxW.Text);
+            double h = ParseD(TbOnlineBoxH.Text);
+            double cellMm = ParseD(TbOnlineCellMm.Text);
+            var unit = (CbOnlineUnits.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "mm";
+            if (unit == "格")
+            {
+                l *= cellMm;
+                w *= cellMm;
+                h *= cellMm;
+            }
+            return new BoxSpec { L = l, W = w, H = h, MassKg = -1 };
+        }
+
+        private void RefreshOnlineLayoutUi()
+        {
+            if (_onlineRunner?.Layout == null) return;
+            var layout = _onlineRunner.Layout;
+            TbOnlineStatus.Text = string.Format("已码: {0} 件   空间利用率: {1:P1}   最高层: {2} 格",
+                layout.PlacedItems.Count, layout.ComputeVolumeRatio(), layout.ComputeMaxHeight());
+
+            var sb = new StringBuilder();
+            foreach (var it in layout.PlacedItems)
+            {
+                var p = PalletGrid.ItemToPlacePose(it, layout.BasePose, layout.CellMm, layout.ToolOffsetZ);
+                sb.AppendFormat("#{0,-2} l={1} w={2} h={3} 格位=({4},{5},{6}) rot={7} -> X={8:F1} Y={9:F1} Z={10:F1} Yaw={11:F1}\n",
+                    it.Index, it.L, it.W, it.H, it.X1, it.Y1, it.Z1, it.Rot, p.X, p.Y, p.Z, p.Yaw);
+            }
+            TbOnlineHistory.Text = sb.ToString();
+        }
+
+        private void OnOnlineProgress(object sender, OnlineProgressEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var it = e.Plan.Item;
+                TbCurrentItem.Text = string.Format("[在线] 第 {0} 件  l={1} w={2} h={3} 格位=({4},{5},{6}) rot={7}",
+                    it.Index, it.L, it.W, it.H, it.X1, it.Y1, it.Z1, it.Rot);
+                TbPlacePose.Text = "落点位姿: " + e.Plan.PlacePose;
+                TbCurrentStep.Text = "步骤: " + e.StepName;
+            }));
+        }
+
+        private void OnOnlineBoxPlaced(object sender, PalletPlan plan)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                RefreshOnlineLayoutUi();
+                var it = plan.Item;
+                TbCurrentItem.Text = string.Format("[在线完成] 第 {0} 件  l={1} w={2} h={3} 格位=({4},{5},{6}) rot={7}（推理 {8:F1}ms）",
+                    it.Index, it.L, it.W, it.H, it.X1, it.Y1, it.Z1, it.Rot, plan.ElapsedMs);
+                TbPlacePose.Text = "落点位姿: " + plan.PlacePose;
+                TbCurrentStep.Text = "步骤: 已落位";
+            }));
+        }
+
+        private void BtnOnlineReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (_onlineRunner == null) { MessageBox.Show("GOPT 规划器未配置", "PalletArm"); return; }
+            try
+            {
+                var container = new PalletContainer
+                {
+                    L = (int)ParseD(TbOnlineCL.Text),
+                    W = (int)ParseD(TbOnlineCW.Text),
+                    H = (int)ParseD(TbOnlineCH.Text)
+                };
+                var cellMm = ParseD(TbOnlineCellMm.Text);
+                _onlineRunner.ResetLayout(container, cellMm);
+                RefreshOnlineLayoutUi();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("重置新垛失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnOnlineDryRun_Click(object sender, RoutedEventArgs e)
+        {
+            if (_onlineRunner == null) { MessageBox.Show("GOPT 规划器未配置", "PalletArm"); return; }
+            try
+            {
+                var box = ReadOnlineBoxSpecMm();
+                var commit = ChkDryRunCommit.IsChecked == true;
+                BtnOnlineDryRun.IsEnabled = false;
+
+                var plan = await Task.Run(() => _onlineRunner.PlanNextOnly(box, commit));
+                TbGoptStatus.Text = "GOPT 模型已就绪（常驻推理进程运行中）";
+                TbGoptStatus.Foreground = Brushes.Green;
+
+                if (!plan.Placed)
+                {
+                    TbCurrentStep.Text = "试算结果: 无法摆放 — " + plan.Reason;
+                    MessageBox.Show("当前垛盘无法放下该箱:\n" + plan.Reason, "在线试算", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                var it = plan.Item;
+                TbCurrentItem.Text = string.Format("[试算{0}] 第 {1} 件  l={2} w={3} h={4} 格位=({5},{6},{7}) rot={8}（{9:F1}ms）",
+                    commit ? "+已入模拟垛" : "", it.Index, it.L, it.W, it.H, it.X1, it.Y1, it.Z1, it.Rot, plan.ElapsedMs);
+                TbPlacePose.Text = "落点位姿: " + plan.PlacePose;
+                TbCurrentStep.Text = "步骤: 仅试算（未驱动机械臂）";
+                if (!commit) RefreshOnlineLayoutUi();
+            }
+            catch (Exception ex)
+            {
+                _log.Error("在线试算失败: " + ex.Message);
+                MessageBox.Show("在线试算失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { BtnOnlineDryRun.IsEnabled = true; }
+        }
+
+        private async void BtnOnlineExecuteOne_Click(object sender, RoutedEventArgs e)
+        {
+            if (_onlineRunner == null) { MessageBox.Show("GOPT 规划器未配置", "PalletArm"); return; }
+            if (_robot == null || !_robot.IsConnected)
+            {
+                MessageBox.Show("请先连接控制器（离线演示可使用「仅试算落点」）", "PalletArm");
+                return;
+            }
+            try
+            {
+                var box = ReadOnlineBoxSpecMm();
+                BtnOnlineExecuteOne.IsEnabled = false;
+                var plan = await Task.Run(() => _onlineRunner.ExecuteOneBox(box));
+                if (!plan.Placed)
+                {
+                    MessageBox.Show("本件无法摆放:\n" + plan.Reason, "在线码垛", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Error("在线单件执行失败: " + ex.Message);
+                MessageBox.Show("在线单件执行失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { BtnOnlineExecuteOne.IsEnabled = true; }
+        }
+
+        private void BtnBrowseVision_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "视觉箱单 JSON (*.json)|*.json",
+                InitialDirectory = ConfigLocator.FindConfigDirectory()
+            };
+            if (dlg.ShowDialog() == true)
+                TbVisionJsonPath.Text = dlg.FileName;
+        }
+
+        private async void BtnOnlineRunVision_Click(object sender, RoutedEventArgs e)
+        {
+            if (_onlineRunner == null) { MessageBox.Show("GOPT 规划器未配置", "PalletArm"); return; }
+            if (_robot == null || !_robot.IsConnected) { MessageBox.Show("请先连接控制器", "PalletArm"); return; }
+            var path = TbVisionJsonPath.Text?.Trim();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                MessageBox.Show("请选择有效的视觉箱单 JSON 文件", "PalletArm");
+                return;
+            }
+
+            try
+            {
+                BtnOnlineRunVision.IsEnabled = false;
+                _onlineCts?.Cancel();
+                _onlineCts = new CancellationTokenSource();
+                var vision = new ManualVisionSource(path);
+                int placed = await Task.Run(() => _onlineRunner.RunFromVisionAsync(vision, _onlineCts.Token));
+                MessageBox.Show(string.Format("视觉队列在线码垛结束，本次成功码放 {0} 件", placed),
+                    "在线码垛", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException)
+            {
+                _log.Warn("视觉队列在线码垛已停止");
+            }
+            catch (Exception ex)
+            {
+                _log.Error("视觉队列在线码垛失败: " + ex.Message);
+                MessageBox.Show("视觉队列在线码垛失败:\n" + ex.Message, "PalletArm", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { BtnOnlineRunVision.IsEnabled = true; }
+        }
+
+        private void BtnOnlineStop_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                _onlineCts?.Cancel();
+                _onlineRunner?.Stop();
+                _log.Warn("已请求停止在线码垛任务");
+            }
+            catch (Exception ex) { _log.Error("停止在线任务失败: " + ex.Message); }
         }
 
         // ---------------- 伺服 / 报警 / 原点 / 速度 ----------------
@@ -402,6 +825,8 @@ namespace PalletArm.App
         {
             try
             {
+                _onlineCts?.Cancel();
+                _onlineRunner?.Stop();
                 _robot?.Stop();
                 _log.Warn("【急停】已触发 MP_StopPlanTrajectory");
                 // 提示：软件急停 ≠ 硬件急停回路。安全验收以现场急停回路为准。
@@ -416,7 +841,10 @@ namespace PalletArm.App
         {
             try
             {
+                _onlineCts?.Cancel();
+                _onlineRunner?.Stop();
                 _runner?.Stop();
+                _planner?.Dispose();   // 退出常驻 GOPT Python 子进程，防孤儿进程
                 _robot?.Disconnect();
                 _session?.Dispose();   // 逆序幂等收尾在 MpsdkSession.Dispose 内
             }

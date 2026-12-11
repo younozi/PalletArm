@@ -37,7 +37,7 @@ PalletArm\
   tests\PalletArm.Tests\bin\x64\Debug\PalletArm.Tests.exe      # exit code 0 = 全过
   ```
 - **目标框架说明**：本机当时只装了 .NET Framework 4.7.2 Developer Pack，六个 csproj 目前为 `v4.7.2`。装上 [.NET Framework 4.8 Developer Pack](https://dotnet.microsoft.com/download/dotnet-framework/net48) 后，把六个 csproj 的 `<TargetFrameworkVersion>` 改回 `v4.8` 即可（一行/项目，源码零改动；运行时本来就是 4.8）。
-- SDK 路径硬编码在各 csproj 的 `Content`：`C:\Users\33639\Desktop\code\HARMasterPro\Applications\Win64\MPSDK\MPSDK_V2.1.2\runtime\`。换机器改这些路径；5 个运行时 DLL（MPSDK/libhrc/libssl/libcrypto/LibPGM）会被自动拷到输出目录（陷阱 #6）。
+- SDK 路径已改为相对路径 `libs\MPSDK_V2.1.2\`（5 个运行时 DLL：MPSDK/libhrc/libssl/libcrypto/LibPGM 会自动拷到输出目录，陷阱 #6）。
 - **版本说明**：现场控制器固件为 V2.1.2 基线，实测 V2.3.0 Windows SDK 连接握手后被控制器掐断（0x20002），故统一回退 V2.1.2（学长真机验证可连）。详见 SDK_NOTES §0。
 
 ## 3. 配置（config\）
@@ -47,6 +47,7 @@ PalletArm\
 | `robot.json` | ip/port/userType/**password**/速度/超时/订阅周期 | 密码只放这里（现为空，现场填写），日志自动脱敏 |
 | `pallet.json` | 垛盘原点/取料点、安全高度 150、对位速度 30、磁吸延时 300ms、`toolOffsetZ`、回零关节角 | 所有速度/延时/安全高度都是配置项 |
 | `io.json` | DO_Magnet / DI_BoxAtStop / DO_ConvStart / DO_ConvStop、轮询周期 | 信号名必须与控制器 IO 组态一致 |
+| `planner.json` | GOPT Python 路径、GOPT 源码目录、`.pth` 权重路径、默认容器格数与 `cellMm` | 换机器或换模型权重只改此文件 |
 
 `pallet.json` 两个字段现场标定时重点核对：
 - `toolOffsetZ`（磁吸盘厚度）：放料 Z = 垛顶格高 + 吸盘厚度；
@@ -77,7 +78,7 @@ PalletArm\
 | --- | --- | --- |
 | `IVisionSource` | `ManualVisionSource` 读 JSON 可用；海康3D/MechEye/TCP 三个骨架 | 只改 `PalletArm.Vision` 两个文件 + `config/vision.json` |
 | `IConveyor` | `IoHandshakeConveyor`（DI/DO 握手）可用；TcpConveyor 骨架 | 只改 `PalletArm.Conveyor` |
-| `IPalletPlanner` | 接口 + 垛顶统计（`PalletLayout.ComputeTopAt`），默认读剧本不在线规划 | GOPT 算法侧接入点 |
+| `IPalletPlanner` | **已接入 GOPT 算法**（`GoptPalletPlanner` + `scripts/gopt_planner_service.py`），支持模式 A 批量规划生成剧本与模式 B 在线逐件码垛（`OnlinePalletRunner`） | 修改 `config/planner.json` 即可切换权重/容器 |
 
 ## 7. 上线前 Checklist
 

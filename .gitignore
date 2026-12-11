@@ -13,3 +13,15 @@ logs/
 
 # 构建说明：项目引用海康机器人 MPSDK V2.1.2 运行库（MPSDK.dll / libhrc.dll 等），
 # 这些厂商 DLL 随 bin 目录排除，克隆后请从海康机器人官网下载 SDK 并按 README 配置
+libs/MPSDK_V2.1.2/*.dll
+
+# 模型权重与媒体文件不进 Git
+*.pth
+*.pt
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.mp4
+*.mp3
+*.wav

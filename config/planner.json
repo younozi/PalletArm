@@ -1,0 +1,15 @@
+{
+  "_说明": "GOPT 码垛算法配置。pythonExe 为装有 PyTorch/GOPT 依赖的 Python 解释器；goptRepoDir 为 GOPT-main 源码目录；checkpointPath 为训练好的 .pth 权重路径；serviceScriptPath 为相对工程根/exe目录的推理服务脚本路径。containerSize 为默认垛盘格数 [L,W,H]，cellMm 为单格边长(mm)。",
+  "pythonExe": "C:\\Users\\33639\\Desktop\\code\\GOPT-main\\venv\\Scripts\\python.exe",
+  "goptRepoDir": "C:\\Users\\33639\\Desktop\\code\\GOPT-main",
+  "checkpointPath": "C:\\Users\\33639\\Desktop\\code\\GOPT-main\\logs\\OnlinePack-v1_10-10-10_EMS_80_random_PPO_seed5_Adam_2026.04.26-01-07-10\\policy_step_best.pth",
+  "serviceScriptPath": "scripts\\gopt_planner_service.py",
+  "device": "cpu",
+  "containerSize": [10, 10, 10],
+  "cellMm": 100.0,
+  "deterministic": true,
+  "enableRotation": true,
+  "stopBatchOnFirstUnplaceable": false,
+  "startupTimeoutMs": 30000,
+  "requestTimeoutMs": 30000
+}

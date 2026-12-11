@@ -50,15 +50,18 @@
     <Compile Include="Config\PalletConfig.cs" />
     <Compile Include="Config\SafetyZone.cs" />
     <Compile Include="Config\IoConfig.cs" />
+    <Compile Include="Config\PlannerConfig.cs" />
     <Compile Include="Config\ConfigStore.cs" />
     <Compile Include="Geometry\Pose.cs" />
     <Compile Include="Geometry\PalletGrid.cs" />
     <Compile Include="Logging\ILog.cs" />
     <Compile Include="Models\PalletScript.cs" />
     <Compile Include="Models\BoxSpec.cs" />
+    <Compile Include="Planning\GoptPalletPlanner.cs" />
     <Compile Include="Sequencing\MotionStep.cs" />
     <Compile Include="Sequencing\PickPlaceSequencer.cs" />
     <Compile Include="Sequencing\PalletTaskRunner.cs" />
+    <Compile Include="Sequencing\OnlinePalletRunner.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

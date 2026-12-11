@@ -1,13 +1,13 @@
 <Window x:Class="PalletArm.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PalletArm — 码垛机械臂上位机" Height="820" Width="1280"
+        Title="PalletArm — 码垛机械臂上位机（含 GOPT 算法）" Height="860" Width="1360"
         WindowStartupLocation="CenterScreen"
         FontSize="13">
     <Grid Margin="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="200"/>
+            <RowDefinition Height="190"/>
         </Grid.RowDefinitions>
 
         <!-- ============ 三栏主区 ============ -->
@@ -18,7 +18,7 @@
                 <ColumnDefinition Width="360"/>
             </Grid.ColumnDefinitions>
 
-            <!-- ======== 左：连接 + 状态 ======== -->
+            <!-- ======== 左：连接 + 状态 + 速度 ======== -->
             <StackPanel Grid.Column="0">
                 <GroupBox Header="连接" Style="{StaticResource Panel}">
                     <StackPanel>
@@ -74,49 +74,181 @@
                         <TextBlock x:Name="TbSpeed" Text="全局速度: 50%"/>
                     </StackPanel>
                 </GroupBox>
-            </StackPanel>
 
-            <!-- ======== 中：码垛任务 ======== -->
-            <StackPanel Grid.Column="1">
-                <GroupBox Header="码垛任务（剧本）" Style="{StaticResource Panel}">
+                <GroupBox Header="GOPT 算法引擎" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BtnLoadScript" Content="载入剧本..." Style="{StaticResource OpButton}" Width="140" Click="BtnLoadScript_Click"/>
-                            <TextBlock x:Name="TbScriptFile" VerticalAlignment="Center" Margin="8,0" Text="(未载入)"/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,6">
-                            <Button x:Name="BtnStart" Content="开始" Style="{StaticResource OpButton}" Width="90" Click="BtnStart_Click"/>
-                            <Button x:Name="BtnPause" Content="暂停" Style="{StaticResource OpButton}" Width="90" Click="BtnPause_Click"/>
-                            <Button x:Name="BtnResume" Content="继续" Style="{StaticResource OpButton}" Width="90" Click="BtnResume_Click"/>
-                            <Button x:Name="BtnStopTask" Content="停止任务" Style="{StaticResource OpButton}" Width="90" Click="BtnStopTask_Click"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="PrgTask" Height="22" Margin="0,6"/>
-                        <TextBlock x:Name="TbTaskInfo" Margin="2,4" TextWrapping="Wrap"
-                                   Text="状态: 空闲   进度: 0/0"/>
-                        <TextBlock x:Name="TbCycle" Margin="2,0" TextWrapping="Wrap"
-                                   Text="节拍: 上件 -- ms   平均 -- ms   最大 -- ms   预计剩余 -- ms"/>
+                        <TextBlock x:Name="TbGoptStatus" Text="GOPT 状态: 未启动（首次规划自动加载）" Foreground="Gray" TextWrapping="Wrap" Margin="2"/>
+                        <Button x:Name="BtnWarmupGopt" Content="预热加载 GOPT 模型" Style="{StaticResource OpButton}" HorizontalAlignment="Left" Click="BtnWarmupGopt_Click"/>
                     </StackPanel>
                 </GroupBox>
+            </StackPanel>
 
-                <GroupBox Header="当前件（GOPT 剧本 → 位姿）" Style="{StaticResource Panel}">
+            <!-- ======== 中：码垛任务（模式 A 离线批量 + 模式 B 在线实时） ======== -->
+            <Grid Grid.Column="1" Margin="2,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TabControl Grid.Row="0" Margin="2">
+                    <!-- ====== 模式 A：离线剧本 / GOPT 批量规划 ====== -->
+                    <TabItem Header="模式A：离线剧本 / GOPT 批量规划">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <GroupBox Header="GOPT 批量规划（生成标准剧本）" Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <WrapPanel Margin="0,2">
+                                            <TextBlock Text="垛盘格数 L:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbBatchCL" Text="10" Width="38" Margin="2"/>
+                                            <TextBlock Text="W:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbBatchCW" Text="10" Width="38" Margin="2"/>
+                                            <TextBlock Text="H:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbBatchCH" Text="10" Width="38" Margin="2"/>
+                                            <TextBlock Text="格距(mm):" VerticalAlignment="Center" Margin="6,0,2,0"/>
+                                            <TextBox x:Name="TbBatchCellMm" Text="100" Width="48" Margin="2"/>
+                                            <ComboBox x:Name="CbBatchUnits" Width="64" Margin="6,2,2,2" SelectedIndex="0">
+                                                <ComboBoxItem Content="格"/>
+                                                <ComboBoxItem Content="mm"/>
+                                            </ComboBox>
+                                        </WrapPanel>
+
+                                        <WrapPanel Margin="0,4,0,2">
+                                            <CheckBox x:Name="ChkBatchAutoGen" Content="自动生成测试箱单" VerticalAlignment="Center" Margin="2,0,8,0"/>
+                                            <ComboBox x:Name="CbBatchGenMode" Width="82" Margin="2" SelectedIndex="0">
+                                                <ComboBoxItem Content="random"/>
+                                                <ComboBoxItem Content="cut"/>
+                                            </ComboBox>
+                                            <TextBlock Text="件数:" VerticalAlignment="Center" Margin="6,0,2,0"/>
+                                            <TextBox x:Name="TbBatchGenCount" Text="25" Width="40" Margin="2"/>
+                                            <TextBlock Text="种子:" VerticalAlignment="Center" Margin="6,0,2,0"/>
+                                            <TextBox x:Name="TbBatchGenSeed" Text="5" Width="40" Margin="2"/>
+                                        </WrapPanel>
+
+                                        <TextBlock Text="手动箱单（每行 L,W,H 或 L,W,H @数量；勾选上方自动生成时忽略）：" Foreground="#555" FontSize="11.5" Margin="2,4,2,2"/>
+                                        <TextBox x:Name="TbBatchBoxes" Height="78" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                                 FontFamily="Consolas" Margin="2"
+                                                 Text="4,3,3 @4&#x0a;3,3,2 @4&#x0a;5,4,3 @2"/>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                                            <Button x:Name="BtnGoptBatchPlan" Content="GOPT 规划生成剧本" Style="{StaticResource OpButton}" Width="155" Click="BtnGoptBatchPlan_Click"/>
+                                            <Button x:Name="BtnSaveScript" Content="保存剧本 JSON..." Style="{StaticResource OpButton}" Width="135" Click="BtnSaveScript_Click"/>
+                                        </StackPanel>
+
+                                        <TextBlock x:Name="TbBatchSummary" Text="尚未执行 GOPT 批量规划" Foreground="#444" TextWrapping="Wrap" Margin="2,2"/>
+                                        <TextBox x:Name="TbBatchPreview" Height="82" IsReadOnly="True" FontFamily="Consolas" FontSize="11.5"
+                                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                                 Background="#F8F8F8" Margin="2"/>
+                                    </StackPanel>
+                                </GroupBox>
+
+                                <GroupBox Header="剧本执行（离线码垛任务）" Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="BtnLoadScript" Content="载入剧本..." Style="{StaticResource OpButton}" Width="125" Click="BtnLoadScript_Click"/>
+                                            <TextBlock x:Name="TbScriptFile" VerticalAlignment="Center" Margin="8,0" Text="(未载入)" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6">
+                                            <Button x:Name="BtnStart" Content="开始" Style="{StaticResource OpButton}" Width="85" Click="BtnStart_Click"/>
+                                            <Button x:Name="BtnPause" Content="暂停" Style="{StaticResource OpButton}" Width="85" Click="BtnPause_Click"/>
+                                            <Button x:Name="BtnResume" Content="继续" Style="{StaticResource OpButton}" Width="85" Click="BtnResume_Click"/>
+                                            <Button x:Name="BtnStopTask" Content="停止任务" Style="{StaticResource OpButton}" Width="85" Click="BtnStopTask_Click"/>
+                                        </StackPanel>
+                                        <ProgressBar x:Name="PrgTask" Height="20" Margin="0,4"/>
+                                        <TextBlock x:Name="TbTaskInfo" Margin="2,2" TextWrapping="Wrap"
+                                                   Text="状态: 空闲   进度: 0/0"/>
+                                        <TextBlock x:Name="TbCycle" Margin="2,0" TextWrapping="Wrap"
+                                                   Text="节拍: 上件 -- ms   平均 -- ms   最大 -- ms   预计剩余 -- ms"/>
+                                    </StackPanel>
+                                </GroupBox>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- ====== 模式 B：在线逐件实时码垛 ====== -->
+                    <TabItem Header="模式B：在线实时码垛">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <GroupBox Header="在线垛盘会话" Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <WrapPanel Margin="0,2">
+                                            <TextBlock Text="垛盘格数 L:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbOnlineCL" Text="10" Width="38" Margin="2"/>
+                                            <TextBlock Text="W:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbOnlineCW" Text="10" Width="38" Margin="2"/>
+                                            <TextBlock Text="H:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbOnlineCH" Text="10" Width="38" Margin="2"/>
+                                            <TextBlock Text="格距(mm):" VerticalAlignment="Center" Margin="6,0,2,0"/>
+                                            <TextBox x:Name="TbOnlineCellMm" Text="100" Width="48" Margin="2"/>
+                                            <Button x:Name="BtnOnlineReset" Content="重置新垛" Style="{StaticResource OpButton}" Width="90" Margin="8,0,0,0" Click="BtnOnlineReset_Click"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="TbOnlineStatus" Text="已码: 0 件   空间利用率: 0.0%   最高层: 0 格" Margin="2,4" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                </GroupBox>
+
+                                <GroupBox Header="单件在线规划（手动输入新箱）" Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <WrapPanel Margin="0,2">
+                                            <TextBlock Text="新箱 L:" VerticalAlignment="Center" Margin="2,0"/>
+                                            <TextBox x:Name="TbOnlineBoxL" Text="400" Width="54" Margin="2"/>
+                                            <TextBlock Text="W:" VerticalAlignment="Center" Margin="4,0,2,0"/>
+                                            <TextBox x:Name="TbOnlineBoxW" Text="300" Width="54" Margin="2"/>
+                                            <TextBlock Text="H:" VerticalAlignment="Center" Margin="4,0,2,0"/>
+                                            <TextBox x:Name="TbOnlineBoxH" Text="300" Width="54" Margin="2"/>
+                                            <ComboBox x:Name="CbOnlineUnits" Width="64" Margin="6,2,2,2" SelectedIndex="0">
+                                                <ComboBoxItem Content="mm"/>
+                                                <ComboBoxItem Content="格"/>
+                                            </ComboBox>
+                                        </WrapPanel>
+                                        <CheckBox x:Name="ChkDryRunCommit" Content="试算时同步推进模拟垛盘状态（无真机也可连续演示在线码垛）" IsChecked="True" Margin="2,4"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                                            <Button x:Name="BtnOnlineDryRun" Content="仅试算落点" Style="{StaticResource OpButton}" Width="120" Click="BtnOnlineDryRun_Click"/>
+                                            <Button x:Name="BtnOnlineExecuteOne" Content="规划并执行本件" Style="{StaticResource OpButton}" Width="140" Click="BtnOnlineExecuteOne_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </GroupBox>
+
+                                <GroupBox Header="视觉队列连续在线码垛（IVisionSource）" Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,2">
+                                            <Button x:Name="BtnBrowseVision" DockPanel.Dock="Right" Content="选择视觉 JSON..." Style="{StaticResource OpButton}" Width="130" Click="BtnBrowseVision_Click"/>
+                                            <TextBox x:Name="TbVisionJsonPath" Margin="2" VerticalContentAlignment="Center" Text=""/>
+                                        </DockPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                                            <Button x:Name="BtnOnlineRunVision" Content="视觉队列连续码垛" Style="{StaticResource OpButton}" Width="150" Click="BtnOnlineRunVision_Click"/>
+                                            <Button x:Name="BtnOnlineStop" Content="停止在线任务" Style="{StaticResource OpButton}" Width="120" Click="BtnOnlineStop_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </GroupBox>
+
+                                <GroupBox Header="已码件记录（在线布局）" Style="{StaticResource Panel}">
+                                    <TextBox x:Name="TbOnlineHistory" Height="115" IsReadOnly="True" FontFamily="Consolas" FontSize="11.5"
+                                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                             Background="#F8F8F8"/>
+                                </GroupBox>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+
+                <GroupBox Grid.Row="1" Header="当前件（GOPT 剧本/在线规划 → 位姿）" Style="{StaticResource Panel}">
                     <StackPanel>
                         <TextBlock x:Name="TbCurrentItem" Margin="2" TextWrapping="Wrap" Text="--"/>
                         <TextBlock x:Name="TbPlacePose" Margin="2" FontFamily="Consolas" TextWrapping="Wrap" Text="落点位姿: --"/>
                         <TextBlock x:Name="TbCurrentStep" Margin="2" Text="步骤: --"/>
                     </StackPanel>
                 </GroupBox>
-            </StackPanel>
+            </Grid>
 
             <!-- ======== 右：手动操作 ======== -->
             <StackPanel Grid.Column="2">
                 <GroupBox Header="伺服 / 报警" Style="{StaticResource Panel}">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnServoOn" Content="上电" Style="{StaticResource OpButton}" Width="80" Click="BtnServoOn_Click"/>
-                        <Button x:Name="BtnServoOff" Content="下电" Style="{StaticResource OpButton}" Width="80" Click="BtnServoOff_Click"/>
-                        <Button x:Name="BtnResetAlarm" Content="消警" Style="{StaticResource OpButton}" Width="80" Click="BtnResetAlarm_Click"/>
-                        <Button x:Name="BtnHome" Content="回原点" Style="{StaticResource OpButton}" Width="80" Click="BtnHome_Click"/>
-                        <Button x:Name="BtnSyncSoftLimit" Content="同步软限位" Style="{StaticResource OpButton}" Width="90" Click="BtnSyncSoftLimit_Click"/>
-                    </StackPanel>
+                    <WrapPanel>
+                        <Button x:Name="BtnServoOn" Content="上电" Style="{StaticResource OpButton}" Width="74" Click="BtnServoOn_Click"/>
+                        <Button x:Name="BtnServoOff" Content="下电" Style="{StaticResource OpButton}" Width="74" Click="BtnServoOff_Click"/>
+                        <Button x:Name="BtnResetAlarm" Content="消警" Style="{StaticResource OpButton}" Width="74" Click="BtnResetAlarm_Click"/>
+                        <Button x:Name="BtnHome" Content="回原点" Style="{StaticResource OpButton}" Width="74" Click="BtnHome_Click"/>
+                        <Button x:Name="BtnSyncSoftLimit" Content="同步软限位" Style="{StaticResource OpButton}" Width="96" Click="BtnSyncSoftLimit_Click"/>
+                    </WrapPanel>
                 </GroupBox>
 
                 <GroupBox Header="手动运动（基坐标 mm/deg）" Style="{StaticResource Panel}">
@@ -180,7 +312,7 @@
         </Grid>
 
         <!-- ============ 底部日志区 ============ -->
-        <GroupBox Grid.Row="1" Header="日志（SDK 调用 / 任务 / 报警）" Style="{StaticResource Panel}">
+        <GroupBox Grid.Row="1" Header="日志（SDK 调用 / GOPT 算法 / 任务 / 报警）" Style="{StaticResource Panel}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top">
                     <CheckBox x:Name="ChkAutoScroll" Content="自动滚动" IsChecked="True" Margin="2"/>

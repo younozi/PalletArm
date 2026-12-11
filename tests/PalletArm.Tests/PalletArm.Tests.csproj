@@ -42,6 +42,10 @@
       <Project>{11A2C4E0-0001-4B6A-9A1A-2E5F6A7B8C01}</Project>
       <Name>PalletArm.Core</Name>
     </ProjectReference>
+    <ProjectReference Include="..\..\src\PalletArm.Vision\PalletArm.Vision.csproj">
+      <Project>{11A2C4E0-0003-4B6A-9A1A-2E5F6A7B8C03}</Project>
+      <Name>PalletArm.Vision</Name>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Core\Assert.cs" />
@@ -53,6 +57,7 @@
     <Compile Include="Tests\TestPickPlaceSequencer.cs" />
     <Compile Include="Tests\TestScriptReplay.cs" />
     <Compile Include="Tests\TestConfig.cs" />
+    <Compile Include="Tests\TestGoptPlanner.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

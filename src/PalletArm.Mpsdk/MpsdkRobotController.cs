@@ -128,22 +128,80 @@ namespace PalletArm.Mpsdk
             if (ret == Mp212.MP_SUCCESS) _localEStop = false;    // 消警同时复位本地急停灯
         }
 
-        /// <summary>立即停（急停按钮）。预设运动走 MP_StopPlanTrajectory；实时运动模式另加 StopExecuteMotionQueue。</summary>
+        /// <summary>
+        /// 立即停（急停按钮）。V2.1.2 头文件明确 MP_StopPlanTrajectory"不保证机械臂处于停止状态"且 V2.3 文档注明适用于手动模式，
+        /// 对自动模式的预设点运动可能无效（2026-12-11 真机事故验证）。停机链按序升级：
+        /// 实时队列 → MP_StopRobotMotion(官方统一停止接口) → MP_StopPlanTrajectory → MP_SetEmergencyStop(软急停,固件≥2.1.100,老固件可能不支持)，
+        /// 再用位姿查询验证确实停住；仍在移动则伺服下电兜底（物理级保证）。任何一级失败都继续下一级。
+        /// </summary>
         public void Stop()
         {
             if (_realTimeEntered)
             {
+                TryStopStep("MP_StopExecuteMotionQueue(实时队列)", () => Mp212.MP_StopExecuteMotionQueue(_session.Handle));
+            }
+            TryStopStep("MP_StopRobotMotion(统一停止)", () => Mp212.MP_StopRobotMotion(_session.Handle));
+            TryStopStep("MP_StopPlanTrajectory(规划停止)", () => Mp212.MP_StopPlanTrajectory(_session.Handle));
+            TryStopStep("MP_SetEmergencyStop(软急停)", () => Mp212.MP_SetEmergencyStop(_session.Handle, 1));
+
+            if (!VerifyStoppedWithin(600))
+            {
+                _log.Error("【急停】停机指令下发 600ms 后仍在移动 → 伺服下电兜底");
                 try
                 {
-                    _session.Call("MP_StopExecuteMotionQueue", () => Mp212.MP_StopExecuteMotionQueue(_session.Handle));
+                    _session.Call("MP_SetMotorOff", () => Mp212.MP_SetMotorOff(_session.Handle));
                 }
-                catch (Exception ex) { _log.Warn("StopExecuteMotionQueue 异常: " + ex.Message); }
+                catch (Exception ex) { _log.Error("【急停】伺服下电失败: " + ex.Message); }
             }
-            _session.Call("MP_StopPlanTrajectory", () => Mp212.MP_StopPlanTrajectory(_session.Handle));
+
             _localEStop = true;                                  // 查询模式下急停灯本地点亮
             _localServoOn = false;                               // 停机后伺服视为掉电，需重新上电
-            _log.Warn("已请求立即停止运动");
-            // TODO 待真机验证：软急停 MP_SetEmergencyStop 与本方案的停机时间差异（验收要求 200ms 内停住）
+            _log.Warn("【急停】停机链执行完毕（统一停止→规划停止→软急停→验证/下电兜底）");
+        }
+
+        private void TryStopStep(string name, Func<long> call)
+        {
+            try
+            {
+                long ret = _session.Call(name, call);
+                if (ret != Mp212.MP_SUCCESS)
+                    _log.Warn(string.Format("【急停】{0} 返回 0x{1:X}（继续下一级）", name, ret));
+            }
+            catch (Exception ex) { _log.Warn("【急停】" + name + " 异常: " + ex.Message); }
+        }
+
+        /// <summary>急停后验证：totalMs 内 TCP 位移收敛到 &lt;0.5mm 视为已停。查询失败/异常时返回 true（上一级已尽力，不阻塞停机链）。</summary>
+        private bool VerifyStoppedWithin(int totalMs)
+        {
+            try
+            {
+                var p0 = QueryPoseXYZ();
+                if (p0 == null) return true;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < totalMs)
+                {
+                    System.Threading.Thread.Sleep(120);
+                    var p1 = QueryPoseXYZ();
+                    if (p1 == null) return true;
+                    double dx = p1.Item1 - p0.Item1;
+                    double dy = p1.Item2 - p0.Item2;
+                    double dz = p1.Item3 - p0.Item3;
+                    if (Math.Sqrt(dx * dx + dy * dy + dz * dz) < 0.5) return true;
+                    p0 = p1;
+                }
+                return false;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>同步查询 TCP (x,y,z)，失败返回 null。csType=1 基坐标系。</summary>
+        private Tuple<double, double, double> QueryPoseXYZ()
+        {
+            var cs = new Mp212.ST_CS_INFO { nCsType = 1, nCsID = 0, nToolID = 0 };
+            var pose = new Mp212.HRC_POSE();
+            long ret = _session.Call("MP_GetRobotPose", () => Mp212.MP_GetRobotPose(_session.Handle, cs, ref pose));
+            if (ret != Mp212.MP_SUCCESS) return null;
+            return Tuple.Create(pose.pose.x, pose.pose.y, pose.pose.z);
         }
 
         /// <summary>急停复位（查询模式下熄灭本地急停灯）。</summary>

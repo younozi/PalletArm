@@ -827,8 +827,9 @@ namespace PalletArm.App
             {
                 _onlineCts?.Cancel();
                 _onlineRunner?.Stop();
+                _runner?.Stop();                                 // 剧本任务也纳入急停链
                 _robot?.Stop();
-                _log.Warn("【急停】已触发 MP_StopPlanTrajectory");
+                _log.Warn("【急停】已触发：任务停止 + 停机链（统一停止→规划停止→软急停→验证/下电兜底）");
                 // 提示：软件急停 ≠ 硬件急停回路。安全验收以现场急停回路为准。
             }
             catch (Exception ex)
